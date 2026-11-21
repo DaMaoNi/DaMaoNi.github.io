@@ -734,7 +734,7 @@
       const BASE_TASKS = {
         chinese: ["默写一页纸"],
         math: ["口算"],
-        english: ["听力", "momo打卡"],
+        english: ["听力"],
         handwriting: ["练字一篇"]
       };
 
@@ -744,13 +744,11 @@
         3: { chinese: ["校内作业"], math: ["小学霸", "校内作业"], english: ["校内作业", "momo作业"] },
         4: { chinese: ["阅读题", "校内作业"], math: ["校内作业"], english: ["阅读题", "校内作业"] },
         5: {},
-        6: { chinese: ["校内作业"], math: ["大学霸", "校内作业"], english: ["英语试卷", "校内作业"] },
+        6: { chinese: ["校内作业"], math: ["大学霸", "校内作业"], english: ["英语试卷", "校内作业", "momo打卡"] },
         0: { chinese: ["语文试卷"], math: ["明心数学"] }
       };
 
       const NO_HANDWRITING_DAYS = new Set([5, 6, 0]);
-      // 周六、周日不安排 momo 打卡
-      const NO_MOMO_DAYS = new Set([6, 0]);
       // 周日不安排默写
       const NO_DICTATION_DAYS = new Set([0]);
 
@@ -809,9 +807,6 @@
           let base = subject === "handwriting" && NO_HANDWRITING_DAYS.has(jsDay)
             ? []
             : BASE_TASKS[subject];
-          if (subject === "english" && NO_MOMO_DAYS.has(jsDay)) {
-            base = base.filter((label) => label !== "momo打卡");
-          }
           if (subject === "chinese" && NO_DICTATION_DAYS.has(jsDay)) {
             base = base.filter((label) => label !== "默写一页纸");
           }
