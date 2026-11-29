@@ -68,12 +68,29 @@ def fetch(day: dt.date, station_range: str, page: int) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def display_key(item: dict) -> tuple:
+    """按用户实际看到的字段生成去重键。
+
+    同一车次可能对应多条 line_id（站点 ID 不同但站名/距离完全一致），
+    此时应视为同一个班次；到站时间不同的才是真实的不同班次。
+    """
+    return (
+        str(item.get("line_code") or ""),
+        str(item.get("start_time") or ""),
+        str(item.get("end_site_time") or ""),
+        str(item.get("end_station") or ""),
+        str(item.get("end_distance") or ""),
+        str(item.get("line_price") or ""),
+    )
+
+
 def collect(today: dt.date, days: int) -> tuple[list[dict], list[dt.date]]:
-    """抓取未来 days 天的班次，按 line_id 去重，并合并每天的运营状态。"""
+    """抓取未来 days 天的班次，按展示内容去重，并合并每天的运营状态。"""
     dates = [today + dt.timedelta(days=i) for i in range(days)]
-    lines: dict[str, dict] = {}
+    lines: dict[tuple, dict] = {}
 
     for day in dates:
+        date_str = day.isoformat()
         for station_range in ("range1", "range2"):
             page = 1
             while True:
@@ -83,13 +100,18 @@ def collect(today: dt.date, days: int) -> tuple[list[dict], list[dt.date]]:
                 data = res.get("data") or {}
                 items = data.get("list") or []
                 for item in items:
-                    lid = str(item.get("line_id") or "")
-                    if not lid:
+                    key = display_key(item)
+                    if not key[0]:  # 无车次号，跳过
                         continue
-                    if lid not in lines:
-                        lines[lid] = {k: item.get(k, "") for k in KEEP_FIELDS}
-                        lines[lid]["flags"] = {}
-                    lines[lid]["flags"][day.isoformat()] = item.get("operate_flag", "")
+                    if key not in lines:
+                        lines[key] = {k: item.get(k, "") for k in KEEP_FIELDS}
+                        lines[key]["flags"] = {}
+                    # 多条同展示班次：任一条当天运营即视为运营（取并集）
+                    flag = item.get("operate_flag", "")
+                    if flag == "Y" or lines[key]["flags"].get(date_str) == "Y":
+                        lines[key]["flags"][date_str] = "Y"
+                    else:
+                        lines[key]["flags"][date_str] = flag
                 total_page = int(data.get("total_page") or 1)
                 if page >= total_page or not items:
                     break
