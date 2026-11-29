@@ -2,6 +2,9 @@ name: 更新班线时刻表
 
 # 北京时间凌晨 1 点 = UTC 17:00（前一天）
 on:
+  push:
+    branches:
+      - main
   schedule:
     - cron: '0 17 * * *'
   workflow_dispatch:
