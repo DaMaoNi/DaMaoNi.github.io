@@ -15,6 +15,7 @@
 
 import argparse
 import datetime as dt
+from zoneinfo import ZoneInfo
 import html
 import json
 import urllib.parse
@@ -218,8 +219,10 @@ tr.hit td:first-child{{background:#dbeafe;color:#1a56db;font-weight:700}}
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="生成按终点步行距离排序的华为班线表格")
-    parser.add_argument("--date", default=dt.date.today().isoformat(),
-                        help="视为“今天”的日期，格式 YYYY-MM-DD（默认今天）")
+    # Actions 容器运行在 UTC，凌晨 1 点(北京)时 UTC 仍是前一天，必须显式按北京时间取当天
+    beijing_today = dt.datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+    parser.add_argument("--date", default=beijing_today,
+                        help="视为“今天”的日期，格式 YYYY-MM-DD（默认北京时间当天）")
     parser.add_argument("--days", type=int, default=7, help="查询天数（默认 7）")
     parser.add_argument("-o", "--output", default="output/bus.html",
                         help="输出 HTML 路径")
