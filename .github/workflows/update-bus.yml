@@ -1,9 +1,9 @@
 name: 更新班线时刻表
 
-# 北京时间早上 6:05 = UTC 22:05（前一天），避开整点调度高峰
+# 北京时间 00:23 = UTC 16:23（前一天），避开整点调度高峰
 on:
   schedule:
-    - cron: '5 22 * * *'
+    - cron: '23 16 * * *'
   workflow_dispatch:
 
 permissions:
