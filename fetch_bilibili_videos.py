@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""抓取截图中 5 位 B 站博主的视频，生成按博主分组、时间从新到旧的 HTML 页面。
+"""抓取 B 站博主的视频，生成按博主分组、时间从新到旧的 HTML 页面。
 
 用法：
     python fetch_bilibili_videos.py
@@ -37,7 +37,7 @@ except ImportError:  # pragma: no cover - 环境兜底
 
 
 # ---------------------------------------------------------------------------
-# 配置：截图中红框标注的 5 位博主（昵称已经从截图逐字确认）
+# 配置：需要展示的 B 站博主
 # ---------------------------------------------------------------------------
 CREATORS = [
     {"name": "蜀犬吠日SCFR", "mid": 3546587185809557},
@@ -440,14 +440,14 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>创作者视频精选 · 5 位博主最新投稿</title>
+<title>创作者视频精选 · 博主最新投稿</title>
 <style>{CSS}</style>
 </head>
 <body>
 <header class="hero"><div class="hero-inner">
 <div class="eyebrow">BILIBILI · VIDEO DIGEST</div>
 <h1>创作者视频精选</h1>
-<p class="lead">从北极荒野到热带海域，从人间烟火到极致风光。<br>一页浏览 5 位创作者的近期投稿，点击卡片即可前往观看。</p>
+<p class="lead">从北极荒野到热带海域，从人间烟火到极致风光。<br>一页浏览多位创作者的近期投稿，点击卡片即可前往观看。</p>
 <div class="stats"><div class="stat"><b>{total}</b>条视频</div>
 <div class="stat"><b>{len(sections)}</b>位创作者</div>
 <div class="stat">覆盖 {esc(span)}</div>
@@ -462,7 +462,7 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="抓取5位B站博主的视频并生成HTML")
+    ap = argparse.ArgumentParser(description="抓取B站博主的视频并生成HTML")
     ap.add_argument("--output", default="bilibili_videos.html", help="输出 HTML 路径")
     ap.add_argument("--max-per-up", type=int, default=30, help="每位博主最多展示的视频数（默认30）")
     ap.add_argument("--search-pages", type=int, default=8, help="降级搜索时最多查询页数（默认8）")

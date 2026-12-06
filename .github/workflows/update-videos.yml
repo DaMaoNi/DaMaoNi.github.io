@@ -2,6 +2,9 @@ name: 更新创作者视频精选
 
 # 北京时间 03:23 = UTC 19:23（前一天），避开整点调度高峰
 on:
+  push:
+    branches:
+      - main
   schedule:
     - cron: '23 19 * * *'
   workflow_dispatch:
@@ -38,6 +41,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "页面无变化，跳过提交"
           else
-            git commit -m "chore: 每日更新创作者视频精选 $(date -u +%Y-%m-%d)"
+            git commit -m "chore: 每日更新创作者视频精选 $(date -u +%Y-%m-%d) [skip ci]"
             git push
           fi
