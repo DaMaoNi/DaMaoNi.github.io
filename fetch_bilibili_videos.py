@@ -235,6 +235,22 @@ def fetch_via_search(session, name: str, max_count: int, max_pages: int):
     return list(found.values()), None
 
 
+def merge_videos(*groups: list[dict[str, Any]], max_count: int) -> list[dict[str, Any]]:
+    """按 BV 号去重合并多来源视频，保留最新 max_count 条。"""
+    merged: dict[str, dict[str, Any]] = {}
+    for group in groups:
+        for v in group or []:
+            bvid = v.get("bvid")
+            if bvid:
+                merged[bvid] = v
+    result = sorted(
+        merged.values(),
+        key=lambda v: (v.get("created") or 0, v.get("bvid") or ""),
+        reverse=True,
+    )
+    return result[:max_count]
+
+
 def collect_creator(
     session,
     creator: dict[str, Any],
@@ -242,9 +258,11 @@ def collect_creator(
     max_pages: int,
     cached_videos: list[dict[str, Any]] | None = None,
 ):
-    """抓取单个博主；网络多次失败时用上一次缓存兜底，保证至少有一份数据。"""
+    """抓取单个博主；多来源合并去重，网络失败时用缓存兜底。"""
     name, mid = creator["name"], creator["mid"]
     log(f"正在获取 {name} 的视频 ...")
+
+    space_videos: list[dict[str, Any]] = []
 
     # 主接口：多次重试，每次重建匿名会话（刷新 buvid）与 WBI 密钥。
     for attempt in range(1, SPACE_RETRIES + 1):
@@ -253,7 +271,8 @@ def collect_creator(
             videos, err = fetch_via_space(session, mid, max_count, mixin)
             if not err and videos:
                 log(f"  {name}：空间接口成功，{len(videos)} 个视频")
-                return videos, "空间投稿接口"
+                space_videos = videos
+                break
             log(f"  {name}：第 {attempt}/{SPACE_RETRIES} 次空间接口受限（{err or '返回空列表'}）")
         except Exception as exc:
             log(f"  {name}：第 {attempt}/{SPACE_RETRIES} 次空间接口异常（{exc}）")
@@ -262,13 +281,18 @@ def collect_creator(
             wait = SPACE_BACKOFF[min(attempt - 1, len(SPACE_BACKOFF) - 1)]
             time.sleep(wait + random.uniform(0, 3))
 
-    # 降级：视频搜索按作者精确匹配，同样多次重试。
+    # 投稿接口已拿满则无需再查搜索；不足或被风控时用搜索补充。
+    if len(space_videos) >= max_count:
+        return merge_videos(space_videos, cached_videos or [], max_count=max_count), "空间投稿接口"
+
+    search_videos: list[dict[str, Any]] = []
     for attempt in range(1, SEARCH_RETRIES + 1):
         try:
             videos, err = fetch_via_search(session, name, max_count, max_pages)
             if not err and videos:
                 log(f"  {name}：搜索接口成功，{len(videos)} 个视频")
-                return videos, "视频搜索接口（降级）"
+                search_videos = videos
+                break
             log(f"  {name}：第 {attempt}/{SEARCH_RETRIES} 次搜索接口受限（{err or '返回空列表'}）")
         except Exception as exc:
             log(f"  {name}：第 {attempt}/{SEARCH_RETRIES} 次搜索接口异常（{exc}）")
@@ -277,10 +301,20 @@ def collect_creator(
             wait = SEARCH_BACKOFF[min(attempt - 1, len(SEARCH_BACKOFF) - 1)]
             time.sleep(wait + random.uniform(0, 4))
 
-    # 最终兜底：使用上一次成功抓取的缓存，确保该博主至少有一份数据。
-    if cached_videos:
-        log(f"  {name}：网络重试均失败，使用本地缓存 {len(cached_videos)} 个视频")
-        return cached_videos[:max_count], "本地缓存兜底"
+    merged = merge_videos(
+        space_videos, search_videos, cached_videos or [], max_count=max_count
+    )
+    if merged:
+        if space_videos and search_videos:
+            source = "空间投稿接口 + 搜索补充"
+        elif space_videos:
+            source = "空间投稿接口"
+        elif search_videos:
+            source = "视频搜索接口（降级）"
+        else:
+            source = "本地缓存兜底"
+        log(f"  {name}：合并后 {len(merged)} 个视频（{source}）")
+        return merged, source
     return [], "抓取失败"
 
 
