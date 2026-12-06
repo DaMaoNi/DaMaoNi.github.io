@@ -7,6 +7,8 @@
     python fetch_bilibili_videos.py --max-per-up 50 --output my_videos.html
 
 完全匿名运行：不需要登录、不需要 B 站账号、不需要手动填写 Cookie。
+重试策略：空间投稿接口 5 次、搜索接口 4 次，退避间隔逐步加大到 60 秒；
+全部失败时使用上一次成功抓取的本地缓存兜底，保证每位博主至少有一份数据。
 """
 
 from __future__ import annotations
@@ -47,6 +49,12 @@ CREATORS = [
 
 # 每位博主默认展示的视频数，其余通过“展开全部”按钮显示
 PREVIEW_COUNT = 4
+
+# B 站匿名接口风控较严：加大重试次数与退避间隔
+SPACE_RETRIES = 5
+SEARCH_RETRIES = 4
+SPACE_BACKOFF = [5, 10, 20, 40, 60]
+SEARCH_BACKOFF = [8, 16, 32, 60]
 
 API = "https://api.bilibili.com"
 UA = (
@@ -223,33 +231,52 @@ def fetch_via_search(session, name: str, max_count: int, max_pages: int):
     return list(found.values()), None
 
 
-def collect_creator(session, creator: dict[str, Any], max_count: int, max_pages: int):
+def collect_creator(
+    session,
+    creator: dict[str, Any],
+    max_count: int,
+    max_pages: int,
+    cached_videos: list[dict[str, Any]] | None = None,
+):
+    """抓取单个博主；网络多次失败时用上一次缓存兜底，保证至少有一份数据。"""
     name, mid = creator["name"], creator["mid"]
     log(f"正在获取 {name} 的视频 ...")
 
-    # 主接口最多尝试 3 次，每次重建会话（刷新 buvid）与 WBI 密钥。
-    for attempt in range(1, 4):
+    # 主接口：多次重试，每次重建匿名会话（刷新 buvid）与 WBI 密钥。
+    for attempt in range(1, SPACE_RETRIES + 1):
         try:
             mixin, _, _ = get_wbi_keys(session)
             videos, err = fetch_via_space(session, mid, max_count, mixin)
-            if not err:
+            if not err and videos:
                 log(f"  {name}：空间接口成功，{len(videos)} 个视频")
                 return videos, "空间投稿接口"
-            log(f"  {name}：第 {attempt} 次空间接口受限（{err}）")
+            log(f"  {name}：第 {attempt}/{SPACE_RETRIES} 次空间接口受限（{err or '返回空列表'}）")
         except Exception as exc:
-            log(f"  {name}：第 {attempt} 次空间接口异常（{exc}）")
+            log(f"  {name}：第 {attempt}/{SPACE_RETRIES} 次空间接口异常（{exc}）")
         session = new_session()
-        time.sleep(random.uniform(3.0, 5.0) * attempt)
+        if attempt < SPACE_RETRIES:
+            wait = SPACE_BACKOFF[min(attempt - 1, len(SPACE_BACKOFF) - 1)]
+            time.sleep(wait + random.uniform(0, 3))
 
-    # 降级：视频搜索按作者精确匹配。
-    try:
-        videos, err = fetch_via_search(session, name, max_count, max_pages)
-        if not err:
-            log(f"  {name}：搜索接口成功，{len(videos)} 个视频")
-            return videos, "视频搜索接口（降级）"
-        log(f"  {name}：搜索接口也受限（{err}）")
-    except Exception as exc:
-        log(f"  {name}：搜索接口异常（{exc}）")
+    # 降级：视频搜索按作者精确匹配，同样多次重试。
+    for attempt in range(1, SEARCH_RETRIES + 1):
+        try:
+            videos, err = fetch_via_search(session, name, max_count, max_pages)
+            if not err and videos:
+                log(f"  {name}：搜索接口成功，{len(videos)} 个视频")
+                return videos, "视频搜索接口（降级）"
+            log(f"  {name}：第 {attempt}/{SEARCH_RETRIES} 次搜索接口受限（{err or '返回空列表'}）")
+        except Exception as exc:
+            log(f"  {name}：第 {attempt}/{SEARCH_RETRIES} 次搜索接口异常（{exc}）")
+        session = new_session()
+        if attempt < SEARCH_RETRIES:
+            wait = SEARCH_BACKOFF[min(attempt - 1, len(SEARCH_BACKOFF) - 1)]
+            time.sleep(wait + random.uniform(0, 4))
+
+    # 最终兜底：使用上一次成功抓取的缓存，确保该博主至少有一份数据。
+    if cached_videos:
+        log(f"  {name}：网络重试均失败，使用本地缓存 {len(cached_videos)} 个视频")
+        return cached_videos[:max_count], "本地缓存兜底"
     return [], "抓取失败"
 
 
@@ -464,10 +491,26 @@ def main() -> int:
         sections = json.loads(cache_path.read_text(encoding="utf-8"))
         log(f"已从缓存读取 {len(sections)} 位博主的数据：{cache_path}")
     else:
+        cached_map: dict[int, list[dict[str, Any]]] = {}
+        if cache_path.exists():
+            try:
+                cached_map = {
+                    int(s["mid"]): s.get("videos", [])
+                    for s in json.loads(cache_path.read_text(encoding="utf-8"))
+                }
+            except Exception as exc:
+                log(f"读取旧缓存失败，将不使用兜底：{exc}")
+
         session = new_session()
         sections = []
         for creator in CREATORS:
-            videos, source = collect_creator(session, creator, args.max_per_up, args.search_pages)
+            videos, source = collect_creator(
+                session,
+                creator,
+                args.max_per_up,
+                args.search_pages,
+                cached_map.get(int(creator["mid"])),
+            )
             videos = videos[: args.max_per_up]
             videos.sort(key=lambda v: (v.get("created") or 0, v.get("bvid") or ""), reverse=True)
             sections.append({**creator, "videos": videos, "source": source})
