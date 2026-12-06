@@ -45,6 +45,7 @@ CREATORS = [
     {"name": "Yooupi食途", "mid": 452412746},
     {"name": "OK哥环球探海记", "mid": 1497330079},
     {"name": "Linksphotograph", "mid": 3816626},
+    {"name": "小Lin说", "mid": 520819684},
 ]
 
 # 每位博主默认展示的视频数，其余通过“展开全部”按钮显示
