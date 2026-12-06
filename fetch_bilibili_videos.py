@@ -406,7 +406,17 @@ def main() -> int:
     ap.add_argument("--search-pages", type=int, default=8, help="降级搜索时最多查询页数（默认8）")
     ap.add_argument("--cache", default="", help="抓取数据缓存 JSON 路径（默认输出 HTML 同目录的 videos_data.json）")
     ap.add_argument("--from-cache", action="store_true", help="不联网，直接用缓存 JSON 重新渲染 HTML")
+    ap.add_argument("--trigger-file", default="", help="可选：触发标记文件，存在则执行一次并删除标记")
     args = ap.parse_args()
+
+    if args.trigger_file:
+        trigger = Path(args.trigger_file).expanduser().resolve()
+        if trigger.exists():
+            log(f"检测到触发条件：{trigger}，执行一次更新")
+            try:
+                trigger.unlink()
+            except OSError as exc:
+                log(f"触发标记删除失败：{exc}")
 
     output = Path(args.output).expanduser().resolve()
     cache_path = (
