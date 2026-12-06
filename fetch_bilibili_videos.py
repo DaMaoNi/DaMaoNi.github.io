@@ -45,6 +45,9 @@ CREATORS = [
     {"name": "Linksphotograph", "mid": 3816626},
 ]
 
+# 每位博主默认展示的视频数，其余通过“展开全部”按钮显示
+PREVIEW_COUNT = 4
+
 API = "https://api.bilibili.com"
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -304,6 +307,11 @@ color:#fff;font-size:19px;font-weight:700;flex:none}
 background:#fff0f5;padding:7px 12px;border-radius:9px;white-space:nowrap;transition:.2s}
 .home-link:hover{background:var(--accent);color:#fff}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));gap:18px}
+.grid.collapsed .card.extra{display:none}
+.expand-wrap{text-align:center;margin-top:18px}
+.expand-btn{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);
+font-size:13px;padding:9px 20px;border-radius:20px;transition:.2s}
+.expand-btn:hover{background:var(--accent);border-color:var(--accent);color:#fff}
 .card{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#fff;
 transition:transform .22s,box-shadow .22s;text-decoration:none;color:inherit;display:block}
 .card:hover{transform:translateY(-4px);box-shadow:0 12px 26px rgba(31,45,79,.14)}
@@ -322,6 +330,19 @@ background:var(--accent);color:#fff;display:grid;place-items:center;text-decorat
 box-shadow:0 6px 18px rgba(251,114,153,.4);font-size:19px}
 @media(max-width:640px){.hero{padding:32px 18px 78px}h1{font-size:23px}
 .wrap{padding:0 14px}.section{padding:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}}
+"""
+
+JS = """
+document.querySelectorAll('.expand-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var grid = document.getElementById(btn.dataset.target);
+    var collapsed = grid.classList.toggle('collapsed');
+    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    btn.querySelector('.label').textContent = collapsed
+      ? ('展开全部 ' + btn.dataset.count + ' 个视频 ↓')
+      : '收起 ↑';
+  });
+});
 """
 
 
@@ -346,32 +367,39 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
         )
         latest = max((int(v.get("created") or 0) for v in videos), default=0)
         cards = []
-        for v in videos:
+        for idx, v in enumerate(videos):
             cover = esc(v.get("cover") or "")
             cover_html = (
                 f'<img src="{cover}" alt="" loading="lazy" referrerpolicy="no-referrer">'
                 if cover
                 else ""
             )
+            card_class = "card extra" if idx >= PREVIEW_COUNT else "card"
             cards.append(
-                '<a class="card" href="https://www.bilibili.com/video/'
+                f'<a class="{card_class}" href="https://www.bilibili.com/video/'
                 f'{esc(v["bvid"])}" target="_blank" rel="noopener">'
                 f'<div class="cover">{cover_html}<span class="duration">{esc(v.get("duration") or "")}</span></div>'
                 f'<div class="body"><div class="title">{esc(v.get("title") or "")}</div>'
                 f'<div class="meta"><span>{esc(fmt_date(v.get("created") or 0))}</span>'
                 f'<span>▶ {esc(fmt_count(v.get("play") or 0))}</span></div></div></a>'
             )
-        grid = (
-            '<div class="grid">' + "".join(cards) + "</div>"
-            if cards
-            else '<div class="empty">暂无可展示的投稿</div>'
-        )
+        hidden = max(0, len(videos) - PREVIEW_COUNT)
+        if cards:
+            grid = f'<div class="grid collapsed" id="grid-{i}">' + "".join(cards) + "</div>"
+            if hidden:
+                grid += (
+                    f'<div class="expand-wrap"><button class="expand-btn" type="button" '
+                    f'data-target="grid-{i}" data-count="{hidden}" aria-expanded="false" '
+                    f'aria-controls="grid-{i}"><span class="label">展开全部 {hidden} 个视频 ↓</span></button></div>'
+                )
+        else:
+            grid = '<div class="empty">暂无可展示的投稿</div>'
         hue = (i * 67) % 360
         parts.append(
             f'<section class="section" id="up-{i}">'
             f'<div class="sec-head"><div class="avatar" style="background:linear-gradient(135deg,hsl({hue} 75% 58%),hsl({(hue + 42) % 360} 72% 46%))">'
             f'{esc(s["name"][0].upper())}</div><div><h2 class="sec-title">{esc(s["name"])}</h2>'
-            f'<div class="sec-meta">共 {len(videos)} 条投稿 · 最新发布于 {esc(fmt_date(latest))} · 由新到旧</div></div>'
+            f'<div class="sec-meta">共 {len(videos)} 条投稿 · 默认展示 {min(PREVIEW_COUNT, len(videos))} 条 · 最新发布于 {esc(fmt_date(latest))} · 由新到旧</div></div>'
             f'<a class="home-link" href="https://space.bilibili.com/{esc(s["mid"])}" target="_blank" rel="noopener">访问主页 ↗</a></div>{grid}</section>'
         )
     return f"""<!DOCTYPE html>
@@ -395,6 +423,7 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
 <main class="wrap"><nav class="nav"><span class="nav-label">快速跳转</span>{nav}</nav>{''.join(parts)}</main>
 <div class="foot">数据来源：哔哩哔哩公开页面 · 视频版权归原作者所有</div>
 <a class="top" href="#" title="返回顶部">↑</a>
+<script>{JS}</script>
 </body>
 </html>"""
 
