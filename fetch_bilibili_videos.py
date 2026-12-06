@@ -347,9 +347,15 @@ document.querySelectorAll('.expand-btn').forEach(function (btn) {
 
 
 def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> str:
+    # 按各博主最新一条视频的发布时间倒序展示，最近有更新的排在前面
+    ordered = sorted(
+        sections,
+        key=lambda s: max((int(v.get("created") or 0) for v in s["videos"]), default=0),
+        reverse=True,
+    )
     nav = "".join(
         f'<a href="#up-{i}">{esc(s["name"])} · {len(s["videos"])}</a>'
-        for i, s in enumerate(sections, 1)
+        for i, s in enumerate(ordered, 1)
     )
     stamps = [
         int(v.get("created") or 0)
@@ -361,7 +367,7 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
         f"{fmt_date(min(stamps))} — {fmt_date(max(stamps))}" if stamps else "暂无数据"
     )
     parts = []
-    for i, s in enumerate(sections, 1):
+    for i, s in enumerate(ordered, 1):
         videos = sorted(
             s["videos"], key=lambda v: (v.get("created") or 0, v.get("bvid") or ""), reverse=True
         )
