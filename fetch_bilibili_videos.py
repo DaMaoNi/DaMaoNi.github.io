@@ -56,6 +56,9 @@ SEARCH_RETRIES = 4
 SPACE_BACKOFF = [5, 10, 20, 40, 60]
 SEARCH_BACKOFF = [8, 16, 32, 60]
 
+# 统一使用北京时间（UTC+8）：GitHub Actions 运行器默认是 UTC，本地机器可能是其他时区
+CN_TZ = dt.timezone(dt.timedelta(hours=8))
+
 API = "https://api.bilibili.com"
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -289,7 +292,7 @@ def fmt_count(n: int) -> str:
 def fmt_date(ts: int) -> str:
     if not ts:
         return ""
-    return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    return dt.datetime.fromtimestamp(ts, CN_TZ).strftime("%Y-%m-%d")
 
 
 def esc(text: str) -> str:
@@ -451,7 +454,7 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
 <div class="stats"><div class="stat"><b>{total}</b>条视频</div>
 <div class="stat"><b>{len(sections)}</b>位创作者</div>
 <div class="stat">覆盖 {esc(span)}</div>
-<div class="stat">更新于 {esc(generated)}</div></div>
+<div class="stat">更新于 {esc(generated)}（北京时间）</div></div>
 </div></header>
 <main class="wrap"><nav class="nav"><span class="nav-label">快速跳转</span>{nav}</nav>{''.join(parts)}</main>
 <div class="foot">数据来源：哔哩哔哩公开页面 · 视频版权归原作者所有</div>
@@ -522,7 +525,7 @@ def main() -> int:
         log(f"抓取数据已缓存：{cache_path}")
 
     total = sum(len(s["videos"]) for s in sections)
-    generated = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    generated = dt.datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(render_html(sections, total, generated), encoding="utf-8")
     log(f"完成：{total} 个视频，HTML 已生成 -> {output}")
