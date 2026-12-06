@@ -451,7 +451,7 @@ def render_html(sections: list[dict[str, Any]], total: int, generated: str) -> s
 <header class="hero"><div class="hero-inner">
 <div class="eyebrow">BILIBILI · VIDEO DIGEST</div>
 <h1>创作者视频精选</h1>
-<p class="lead">从北极荒野到热带海域，从人间烟火到极致风光。<br>一页浏览多位创作者的近期投稿，点击卡片即可前往观看。</p>
+<p class="lead">有人走向极地与深海，有人守着人间烟火；也有人把时代的风浪，讲成一段清醒的旁白。<br>这里收着多位创作者的近期投稿——愿每一次点开，都是一段新的远行。</p>
 <div class="stats"><div class="stat"><b>{total}</b>条视频</div>
 <div class="stat"><b>{len(sections)}</b>位创作者</div>
 <div class="stat">覆盖 {esc(span)}</div>
